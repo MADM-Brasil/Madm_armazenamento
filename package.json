@@ -1,0 +1,15 @@
+{
+  "name": "madm-armazenamento",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "relatorio": "node router/relatório.js",
+    "limpar": "node router/limpar.js",
+    "start:api": "node api.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
+}
