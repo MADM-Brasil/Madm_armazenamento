@@ -9,6 +9,9 @@ import { iniciarApiMetricas } from "./router/metricsApi.js";
 const envPath = path.join(path.dirname(fileURLToPath(import.meta.url)), ".env");
 if (existsSync(envPath)) loadEnvFile(envPath);
 
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, () => console.log(`Rodando na porta ${PORT}`));
+
 try {
   iniciarApiMetricas();
 } catch (erro) {
