@@ -69,6 +69,19 @@ export function mesAtual() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+export function validarPeriodoArmazenavel(mes, agora = new Date()) {
+  if (typeof mes !== "string" || !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(mes) || mes.startsWith("0000")) {
+    throw new Error("Mês inválido. Use o formato YYYY-MM.");
+  }
+
+  const mesAtual = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}`;
+  const inicio = new Date(agora.getFullYear(), agora.getMonth() - 11, 1);
+  const primeiroMes = `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, "0")}`;
+  if (mes < primeiroMes || mes > mesAtual) {
+    throw new Error(`O período armazenado deve estar entre ${primeiroMes} e ${mesAtual}.`);
+  }
+}
+
 export function intervaloDoMes(mes = mesAtual()) {
   const [a, m] = mes.split("-").map(Number);
   const ultimo = new Date(a, m, 0).getDate();

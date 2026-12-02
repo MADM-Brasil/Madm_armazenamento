@@ -3,6 +3,8 @@
 import { query, salvar, executar, ehPrincipal, intervaloDoMes } from "../bd/db.js";
 
 const MODULO = "metricas_discadora";
+const INICIO_JANELA = "DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'";
+const FIM_JANELA = "DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'";
 
 function montarSql({ equipe, colaborador }) {
   const params = [];
@@ -23,8 +25,8 @@ SELECT
 FROM madm.view_base_olos_temp b
 INNER JOIN core.colaboradores c ON c.nome = b.agent_name
 WHERE b.qualification_name = 'Nao tabulada - tempo excedido'
-  AND b.call_date >= $1::date
-  AND b.call_date <  $2::date + 1${filtros}
+  AND b.call_date >= GREATEST($1::date, ${INICIO_JANELA}::date)
+  AND b.call_date < LEAST($2::date + 1, ${FIM_JANELA}::date)${filtros}
 GROUP BY c.nome, c.nome_equipe
 ORDER BY total_nao_tabuladas DESC, agente`;
   return { sql, extras: params };

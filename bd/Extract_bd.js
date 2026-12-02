@@ -1,5 +1,5 @@
 // Extração local: node armazem/extractBD.js [--periodo=YYYY-MM] [--equipe=nome] [--colaborador=nome] [--watch[=minutos]]
-import { query, salvar, executar, ehPrincipal, mesAtual } from "./db.js";
+import { query, salvar, executar, ehPrincipal, mesAtual, validarPeriodoArmazenavel } from "./db.js";
 
 const CACHE_TTL = { ttlMs: 300_000, staleMs: 1_800_000 }; // 5min / 30min
 
@@ -150,6 +150,7 @@ export async function atualizar(opts = {}, service = instance) {
     equipe: opts.equipe ?? argumento("equipe"),
     colaborador: opts.colaborador ?? argumento("colaborador"),
   };
+  validarPeriodoArmazenavel(filtros.periodo);
   const metrics = await service.getMetricsUncached(filtros);
   await service.gravar("extractBD", "atual", metrics, filtros);
   return metrics;

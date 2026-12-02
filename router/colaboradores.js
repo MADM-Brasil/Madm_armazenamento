@@ -1,11 +1,12 @@
 // Colaboradores: lista do mês (com classificação operacional) + cadastro completo com unidade.
 // Uso: node armazem/colaboradores.js [--mes=YYYY-MM] [--watch[=minutos]]
-import { query, salvar, executar, ehPrincipal, mesAtual } from "../bd/db.js";
+import { query, salvar, executar, ehPrincipal, mesAtual, validarPeriodoArmazenavel } from "../bd/db.js";
 
 const MODULO = "colaboradores";
 
 const SQL_COLABORADORES_MES = `
 SELECT
+    c.colaborador_id,
     COALESCE(c.email, m.email) AS email,
     COALESCE(c.nome, m.email) AS nome,
     c.nome_equipe,
@@ -36,10 +37,19 @@ SELECT
         ELSE NULL
     END AS unidade_nome
 FROM core.view_app_colaboradores c
+WHERE LEFT(TRIM(c.periodo::text), 7) >= TO_CHAR(
+        DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months',
+        'YYYY-MM'
+    )
+    AND LEFT(TRIM(c.periodo::text), 7) < TO_CHAR(
+        DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month',
+        'YYYY-MM'
+    )
 ORDER BY c.nome_equipe, c.nome`;
 
 export async function atualizar({ mes } = {}) {
   mes ??= process.argv.find((a) => a.startsWith("--mes="))?.split("=")[1] ?? mesAtual();
+  validarPeriodoArmazenavel(mes);
   const dataMetrica = `${mes}-01`;
   const [doMes, cadastro] = await Promise.all([
     query(SQL_COLABORADORES_MES, [dataMetrica]),

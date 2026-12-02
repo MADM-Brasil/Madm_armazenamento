@@ -1,9 +1,20 @@
-// Métricas comerciais: extração completa das bases usadas no cálculo (deals, assinaturas, processos, CRM...).
+// Métricas comerciais: extração das bases usadas no cálculo, limitada aos últimos 12 meses quando têm datas.
 // Cada consulta vira um arquivo em armazem/dados/metricas_comercial/<nome>.json
 // Uso: node armazem/metricas_comercial.js [--so=deals,assinaturas] [--watch[=minutos]]
 import { query, salvar, executar, ehPrincipal } from "../bd/db.js";
 
 const MODULO = "metricas_comercial";
+const INICIO_JANELA = "DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'";
+const FIM_JANELA = "DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'";
+const dataNaJanela = (coluna) =>
+  `(${coluna} >= ${INICIO_JANELA} AND ${coluna} < ${FIM_JANELA})`;
+const periodoNaJanela = (coluna) =>
+  `(LEFT(TRIM(${coluna}::text), 7) >= TO_CHAR(${INICIO_JANELA}, 'YYYY-MM') ` +
+  `AND LEFT(TRIM(${coluna}::text), 7) < TO_CHAR(${FIM_JANELA}, 'YYYY-MM'))`;
+const algumCampoDeDataNaJanela = (alias, campos) =>
+  `(${campos.map((campo) =>
+    dataNaJanela(`NULLIF(to_jsonb(${alias}) ->> '${campo}', '')::date`)
+  ).join(" OR ")})`;
 
 export const CONSULTAS = {
   // 01. Momento de referência da extração
@@ -41,6 +52,7 @@ SELECT colaborador_id, nome, email, nome_equipe, cargo,
          ELSE NULL
        END AS unidade_nome
 FROM core.view_app_colaboradores
+WHERE ${periodoNaJanela("periodo")}
 ORDER BY nome_equipe, nome`,
 
   // 05. Produtos
@@ -51,17 +63,26 @@ ORDER BY nome_equipe, nome`,
 SELECT deal_id, hubspot_deal_id, crm_origem, is_deleted,
        produto_id, pipeline_id, etapa_id, closer_id, responsavel_id,
        created_at, data_criacao_deal, data_distribuicao_comercial,
-       data_ganho, data_protocolo, motivo_perda
+       data_ganho, data_protocolo, data_perda, motivo_perda
 FROM core.deals
+WHERE ${[
+    "created_at",
+    "data_criacao_deal",
+    "data_distribuicao_comercial",
+    "data_ganho",
+    "data_protocolo",
+    "data_perda",
+  ].map((campo) => dataNaJanela(campo)).join("\n   OR ")}
 ORDER BY deal_id`,
 
-  // 07. Histórico de movimentações (extração completa, sem corte de 90 dias)
+  // 07. Histórico de movimentações
   historico_movimentacoes: `
 SELECT movimentacao_id, deal_id, data_movimentacao, tipo_movimentacao,
        crm_origem, etapa_anterior_id, etapa_nova_id,
        responsavel_anterior_id, responsavel_novo_id,
        pipeline_anterior_id, pipeline_novo_id
 FROM core.historico_movimentacoes
+WHERE ${dataNaJanela("data_movimentacao")}
 ORDER BY deal_id, data_movimentacao, movimentacao_id`,
 
   // 08. Assinaturas (inclui emissões — sem filtro de ASSINADO)
@@ -72,12 +93,18 @@ SELECT assinatura_id, deal_id, hubspot_deal_id, lead_id, produto_id,
        consultor_responsavel_emissao_id, consultor_responsavel_assinatura_id,
        telefone
 FROM core.assinaturas
+WHERE ${[
+    "data_cancelamento",
+    "data_emissao",
+    "data_assinatura",
+  ].map((campo) => dataNaJanela(campo)).join("\n   OR ")}
 ORDER BY assinatura_id`,
 
   // 09. Processos
   processos: `
 SELECT deal_id, data_protocolo, numero_processo, numero_protocolo
 FROM core.processos
+WHERE ${dataNaJanela("data_protocolo")}
 ORDER BY deal_id, data_protocolo`,
 
   // 10. Pipelines
@@ -87,10 +114,16 @@ ORDER BY deal_id, data_protocolo`,
   crm_etapas: `SELECT etapa_id, crm, nome_etapa FROM ops.crm_etapas ORDER BY crm, etapa_id`,
 
   // 12. Emissões de produção
-  view_emitidos: `SELECT v.* FROM core.view_emitidos v`,
+  view_emitidos: `
+SELECT v.*
+FROM core.view_emitidos v
+WHERE ${algumCampoDeDataNaJanela("v", ["data_emissao", "data_envio", "data_metrica"])}`,
 
   // 13. Assinaturas de produção
-  view_assinados: `SELECT v.* FROM core.view_assinados v`,
+  view_assinados: `
+SELECT v.*
+FROM core.view_assinados v
+WHERE ${algumCampoDeDataNaJanela("v", ["data_assinatura", "data_metrica"])}`,
 
   // 14. Jurídico (resolve etapa_lead/etapa)
   juridico_auditoria: `
@@ -99,13 +132,22 @@ SELECT v.*,
             THEN to_jsonb(v) ->> 'etapa_lead'
             ELSE to_jsonb(v) ->> 'etapa'
        END AS etapa_resolvida_para_producao
-FROM core.view_app_juridico_auditoria v`,
+FROM core.view_app_juridico_auditoria v
+WHERE ${algumCampoDeDataNaJanela("v", [
+    "created_at",
+    "data_criacao_deal",
+    "data_ganho",
+    "data_protocolo",
+    "data_perda",
+    "data_metrica",
+  ])}`,
 
   // 15. Ligações Olos
   ligacoes_olos: `
 SELECT call_date, agent_name, equipe, campaign_name,
        lead_id, qualification_name, tma, number
 FROM madm.view_base_olos_temp
+WHERE ${dataNaJanela("call_date")}
 ORDER BY call_date`,
 
   // 16. Fonte legada de emissões/assinaturas (extractBD.js)
@@ -113,12 +155,15 @@ ORDER BY call_date`,
 SELECT data_envio, data_assinatura,
        consultor_responsavel_emissao, consultor_responsavel_assinatura,
        equipe_responsavel_assinatura
-FROM madm.view_app_emitidos_e_assinados`,
+FROM madm.view_app_emitidos_e_assinados
+WHERE ${dataNaJanela("data_envio")}
+   OR ${dataNaJanela("data_assinatura")}`,
 
   // 17. Fonte legada Kommo (extractBD.js)
   legado_kommo_leads: `
 SELECT lead_usuario_responsavel, data_ganho, funil_vendas, etapa_lead
-FROM madm.view_app_kommo_leads`,
+FROM madm.view_app_kommo_leads
+WHERE ${dataNaJanela("data_ganho")}`,
 };
 
 export async function atualizar({ so } = {}) {
