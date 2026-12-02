@@ -1,4 +1,4 @@
-# Ignora todos os arquivos de dados que são grandes
-echo "armazem/dados/" >> .gitignore
-echo "node_modules/" >> .gitignore
-echo ".env" >> .gitignore
+# Ignora dados locais, dependências e configurações secretas.
+/armazem/dados/
+/node_modules/
+/.env

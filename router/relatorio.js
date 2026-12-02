@@ -2,10 +2,10 @@
 // Uso: node router/relatorio.js [--periodo=YYYY-MM]
 import { existsSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { loadEnvFile } from "node:process";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { carregarEnv } from "../config/env.js";
 import { atualizar as atualizarColaboradores } from "./colaboradores.js";
 import { getDateRangeFromPeriod } from "../bd/Extract_bd.js";
 import { ehPrincipal, fecharPool, mesAtual, query } from "../bd/db.js";
@@ -391,7 +391,7 @@ export async function gerarRelatorio(opcoes = {}) {
 
 async function executar() {
   const envPath = path.join(DIRETORIO_PROJETO, ".env");
-  if (existsSync(envPath)) loadEnvFile(envPath);
+  carregarEnv(envPath);
 
   try {
     const periodo = obterPeriodo();

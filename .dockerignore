@@ -1,0 +1,6 @@
+.git
+.env
+.env.*
+node_modules
+armazem/dados
+armazem/relatorio_colaboradores_*.csv
